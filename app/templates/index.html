@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SvenInvest - Bitpanda & IBKR Investment Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#EEF2FF',
+                            500: '#6366F1',
+                            600: '#4F46E5',
+                            700: '#4338CA'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="min-h-screen bg-[#0B0E14] text-gray-100 flex flex-col selection:bg-indigo-500 selection:text-white">
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-gray-800/80 bg-[#10141D]/90 backdrop-blur-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Brand -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-emerald-400 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                    </svg>
+                </div>
+                <div>
+                    <span class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-gray-200 to-indigo-300 bg-clip-text text-transparent">
+                        SvenInvest
+                    </span>
+                    <span class="hidden sm:inline-block ml-2 text-[10px] font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-900/50 text-indigo-300 border border-indigo-700/50">
+                        Bitpanda &bull; IBKR
+                    </span>
+                </div>
+            </div>
+
+            <!-- Tabs Navigation -->
+            <nav class="hidden md:flex items-center gap-1 bg-gray-900/80 p-1 rounded-xl border border-gray-800">
+                <button class="nav-tab px-4 py-1.5 rounded-lg text-sm font-medium transition bg-gray-800 text-white shadow" data-target="view-overview">
+                    Dashboard
+                </button>
+                <button class="nav-tab px-4 py-1.5 rounded-lg text-sm font-medium transition text-gray-400 hover:text-white" data-target="view-holdings">
+                    Holdings
+                </button>
+                <button class="nav-tab px-4 py-1.5 rounded-lg text-sm font-medium transition text-gray-400 hover:text-white" data-target="view-history">
+                    Net Worth & Reports
+                </button>
+                <button class="nav-tab px-4 py-1.5 rounded-lg text-sm font-medium transition text-gray-400 hover:text-white" data-target="view-benchmarks">
+                    Benchmarks
+                </button>
+                <button class="nav-tab px-4 py-1.5 rounded-lg text-sm font-medium transition text-gray-400 hover:text-white" data-target="view-dividends">
+                    Dividends
+                </button>
+                <button class="nav-tab px-4 py-1.5 rounded-lg text-sm font-medium transition text-gray-400 hover:text-white" data-target="view-transactions">
+                    Transactions
+                </button>
+                <button class="nav-tab px-4 py-1.5 rounded-lg text-sm font-medium transition text-gray-400 hover:text-white" data-target="view-integrations">
+                    Integrations
+                </button>
+                <button class="nav-tab px-4 py-1.5 rounded-lg text-sm font-medium transition text-gray-400 hover:text-white" data-target="view-settings">
+                    Settings
+                </button>
+            </nav>
+
+            <!-- Actions -->
+            <div class="flex items-center gap-3">
+                <button id="btn-sync-all" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 transition active:scale-95">
+                    <svg id="icon-sync-all" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>Sync All</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Nav bar -->
+        <div class="flex md:hidden overflow-x-auto border-t border-gray-800/60 px-4 py-2 gap-2">
+            <button class="nav-tab px-3 py-1 rounded-lg text-xs font-medium bg-gray-800 text-white" data-target="view-overview">Dashboard</button>
+            <button class="nav-tab px-3 py-1 rounded-lg text-xs font-medium text-gray-400" data-target="view-holdings">Holdings</button>
+            <button class="nav-tab px-3 py-1 rounded-lg text-xs font-medium text-gray-400" data-target="view-history">Net Worth</button>
+            <button class="nav-tab px-3 py-1 rounded-lg text-xs font-medium text-gray-400" data-target="view-benchmarks">Benchmarks</button>
+            <button class="nav-tab px-3 py-1 rounded-lg text-xs font-medium text-gray-400" data-target="view-dividends">Dividends</button>
+            <button class="nav-tab px-3 py-1 rounded-lg text-xs font-medium text-gray-400" data-target="view-transactions">Transactions</button>
+            <button class="nav-tab px-3 py-1 rounded-lg text-xs font-medium text-gray-400" data-target="view-integrations">Integrations</button>
+            <button class="nav-tab px-3 py-1 rounded-lg text-xs font-medium text-gray-400" data-target="view-settings">Settings</button>
+        </div>
+
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+        <!-- ================= TAB 1: OVERVIEW ================= -->
+        <div id="view-overview" class="tab-view space-y-8">
+            <!-- Top Hero KPI Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                <!-- Consolidated Net Worth Card -->
+                <div class="card-glass rounded-2xl p-6 relative overflow-hidden">
+                    <div class="absolute -right-4 -bottom-4 w-28 h-28 bg-indigo-500/10 rounded-full blur-2xl"></div>
+                    <div class="flex items-center justify-between text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
+                        <span>Total Net Worth</span>
+                        <span class="text-xs font-mono text-indigo-400 bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-800/40">EUR Base</span>
+                    </div>
+                    <div id="kpi-net-worth" class="text-3xl font-extrabold font-mono text-white tracking-tight">
+                        € 0.00
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-gray-800/80 flex items-center justify-between text-xs">
+                        <span class="text-gray-400">Unrealized P&L:</span>
+                        <div class="flex items-center gap-1.5">
+                            <span id="kpi-unrealized-pnl" class="font-mono font-bold text-emerald-400">€ 0.00</span>
+                            <span id="kpi-pnl-badge" class="badge-emerald text-xs px-2 py-0.5 rounded-full font-semibold">+0.00%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bitpanda Card -->
+                <div class="card-glass rounded-2xl p-6 relative overflow-hidden">
+                    <div class="flex items-center justify-between text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
+                        <div class="flex items-center gap-2">
+                            <span id="badge-bp-status" class="w-2.5 h-2.5 rounded-full bg-gray-500"></span>
+                            <span>Bitpanda</span>
+                        </div>
+                        <span class="badge-blue text-[11px] px-2 py-0.5 rounded font-mono">Crypto & Metals</span>
+                    </div>
+                    <div id="kpi-bitpanda" class="text-2xl font-bold font-mono text-white tracking-tight">
+                        € 0.00
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-gray-800/80 flex items-center justify-between text-xs text-gray-400">
+                        <span>Platform:</span>
+                        <span class="text-gray-300 font-medium">Bitpanda GmbH (EU)</span>
+                    </div>
+                </div>
+
+                <!-- Interactive Brokers Card -->
+                <div class="card-glass rounded-2xl p-6 relative overflow-hidden">
+                    <div class="flex items-center justify-between text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
+                        <div class="flex items-center gap-2">
+                            <span id="badge-ibkr-status" class="w-2.5 h-2.5 rounded-full bg-gray-500"></span>
+                            <span>Interactive Brokers</span>
+                        </div>
+                        <span class="badge-rose text-[11px] px-2 py-0.5 rounded font-mono">Stocks & ETFs</span>
+                    </div>
+                    <div id="kpi-ibkr" class="text-2xl font-bold font-mono text-white tracking-tight">
+                        € 0.00
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-gray-800/80 flex items-center justify-between text-xs text-gray-400">
+                        <span>Sync Mode:</span>
+                        <span class="text-gray-300 font-medium">Flex Web Service</span>
+                    </div>
+                </div>
+
+                <!-- Cash & Liquid Reserves Card -->
+                <div class="card-glass rounded-2xl p-6 relative overflow-hidden">
+                    <div class="flex items-center justify-between text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
+                        <span>Cash & Liquidity</span>
+                        <span class="badge-emerald text-[11px] px-2 py-0.5 rounded font-mono">Multi-currency</span>
+                    </div>
+                    <div id="kpi-cash" class="text-2xl font-bold font-mono text-emerald-400 tracking-tight">
+                        € 0.00
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-gray-800/80 flex items-center justify-between text-xs text-gray-400">
+                        <span>Realized Gains:</span>
+                        <span id="kpi-realized-pnl" class="font-mono font-bold text-gray-200">€ 0.00</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Asset Allocation Donut -->
+                <div class="card-glass rounded-2xl p-6 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg>
+                            Asset Allocation
+                        </h3>
+                        <span class="text-xs text-gray-400 font-mono">By Asset Class</span>
+                    </div>
+                    <div class="h-64 relative flex items-center justify-center">
+                        <canvas id="chart-asset-allocation"></canvas>
+                    </div>
+                </div>
+
+                <!-- Broker Distribution Donut -->
+                <div class="card-glass rounded-2xl p-6 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                            Broker Split
+                        </h3>
+                        <span class="text-xs text-gray-400 font-mono">Bitpanda vs IBKR</span>
+                    </div>
+                    <div class="h-64 relative flex items-center justify-center">
+                        <canvas id="chart-broker-allocation"></canvas>
+                    </div>
+                </div>
+
+                <!-- Top Holdings Bar -->
+                <div class="card-glass rounded-2xl p-6 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                            Top Holdings
+                        </h3>
+                        <span class="text-xs text-gray-400 font-mono">Largest Positions</span>
+                    </div>
+                    <div class="h-64 relative">
+                        <canvas id="chart-top-holdings"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 2: HOLDINGS ================= -->
+        <div id="view-holdings" class="tab-view hidden space-y-6">
+            <!-- Controls Bar -->
+            <div class="card-glass rounded-2xl p-5 flex flex-col lg:flex-row items-center justify-between gap-4">
+                <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+                    <!-- Search input -->
+                    <div class="relative flex-1 sm:w-64">
+                        <input id="search-holdings" type="text" placeholder="Search asset or ticker..." class="w-full bg-gray-900 border border-gray-700/80 rounded-xl px-4 py-2 pl-10 text-sm text-gray-200 focus:outline-none focus:border-indigo-500">
+                        <svg class="w-4 h-4 text-gray-400 absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+
+                    <!-- Broker Selector -->
+                    <select id="filter-broker" class="bg-gray-900 border border-gray-700/80 rounded-xl px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-indigo-500">
+                        <option value="all">All Brokers</option>
+                        <option value="bitpanda">Bitpanda</option>
+                        <option value="ibkr">Interactive Brokers</option>
+                        <option value="manual">Manual / Offline</option>
+                    </select>
+
+                    <!-- Category Pills -->
+                    <div class="flex items-center gap-1 bg-gray-900 p-1 rounded-xl border border-gray-800">
+                        <button class="cat-filter-btn px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white" data-cat="all">All</button>
+                        <button class="cat-filter-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-cat="crypto">Crypto</button>
+                        <button class="cat-filter-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-cat="stock">Stocks</button>
+                        <button class="cat-filter-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-cat="etf">ETFs</button>
+                        <button class="cat-filter-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-cat="commodity">Metals</button>
+                        <button class="cat-filter-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-cat="cash">Cash</button>
+                    </div>
+                </div>
+
+                <!-- Add Manual Asset Button -->
+                <button id="btn-open-manual-modal" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-indigo-300 text-sm font-semibold border border-indigo-700/40 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    <span>Add Offline Asset</span>
+                </button>
+            </div>
+
+            <!-- Holdings Table Card -->
+            <div class="card-glass rounded-2xl overflow-hidden shadow-xl">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-gray-800 bg-gray-900/60 text-xs uppercase font-semibold text-gray-400 tracking-wider">
+                                <th class="py-3 px-4">Asset / Name</th>
+                                <th class="py-3 px-4">Broker</th>
+                                <th class="py-3 px-4 text-right">Quantity</th>
+                                <th class="py-3 px-4 text-right">Avg Cost</th>
+                                <th class="py-3 px-4 text-right">Price</th>
+                                <th class="py-3 px-4 text-right">Current Value</th>
+                                <th class="py-3 px-4 text-right">Unrealized P&L</th>
+                                <th class="py-3 px-4 text-right">Portfolio %</th>
+                                <th class="py-3 px-4 text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="holdings-table-body" class="divide-y divide-gray-800/40">
+                            <!-- Injected by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB: BENCHMARKS ================= -->
+        <div id="view-benchmarks" class="tab-view hidden space-y-6">
+            <!-- Header with controls -->
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                        <span>Benchmark Comparisons</span>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-900/60 text-indigo-300 border border-indigo-700/40 font-mono">Market Alpha</span>
+                    </h2>
+                    <p class="text-xs text-gray-400">Evaluate your combined portfolio return against S&amp;P 500, MSCI World, and Bitcoin.</p>
+                </div>
+                
+                <!-- Timeframe Selector -->
+                <div class="flex items-center gap-1 bg-gray-900 p-1 rounded-xl border border-gray-800">
+                    <button class="benchmark-tf-btn px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white" data-tf="1M">1M</button>
+                    <button class="benchmark-tf-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-tf="3M">3M</button>
+                    <button class="benchmark-tf-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-tf="6M">6M</button>
+                    <button class="benchmark-tf-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-tf="YTD">YTD</button>
+                    <button class="benchmark-tf-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-tf="1Y">1Y</button>
+                    <button class="benchmark-tf-btn px-3 py-1 rounded-lg text-xs font-semibold text-gray-400" data-tf="ALL">ALL</button>
+                </div>
+            </div>
+
+            <!-- Alpha & Return KPI Cards -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <!-- Portfolio Return -->
+                <div class="card-glass rounded-2xl p-4">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Your Portfolio</div>
+                    <div id="bench-kpi-portfolio" class="text-2xl font-bold font-mono text-indigo-400">+0.00%</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Period Return</div>
+                </div>
+                <!-- S&P 500 Return & Alpha -->
+                <div class="card-glass rounded-2xl p-4">
+                    <div class="flex items-center justify-between text-xs text-gray-400 uppercase font-semibold mb-1">
+                        <span>S&amp;P 500 (SPY)</span>
+                        <span id="bench-alpha-sp500" class="badge-emerald text-[10px] px-1.5 py-0.5 rounded font-mono">+0.0%</span>
+                    </div>
+                    <div id="bench-kpi-sp500" class="text-2xl font-bold font-mono text-blue-400">+0.00%</div>
+                    <div class="text-[11px] text-gray-500 mt-1">S&amp;P 500 Index</div>
+                </div>
+                <!-- MSCI World Return & Alpha -->
+                <div class="card-glass rounded-2xl p-4">
+                    <div class="flex items-center justify-between text-xs text-gray-400 uppercase font-semibold mb-1">
+                        <span>MSCI World (URTH)</span>
+                        <span id="bench-alpha-msci" class="badge-emerald text-[10px] px-1.5 py-0.5 rounded font-mono">+0.0%</span>
+                    </div>
+                    <div id="bench-kpi-msci" class="text-2xl font-bold font-mono text-emerald-400">+0.00%</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Global Equities Index</div>
+                </div>
+                <!-- Bitcoin Return -->
+                <div class="card-glass rounded-2xl p-4">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Bitcoin (EUR)</div>
+                    <div id="bench-kpi-btc" class="text-2xl font-bold font-mono text-amber-400">+0.00%</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Crypto Benchmark</div>
+                </div>
+            </div>
+
+            <!-- Benchmark Multi-Line Chart -->
+            <div class="card-glass rounded-2xl p-6">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-4">
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <span>Normalized Performance Growth (%)</span>
+                    </h3>
+                    <!-- Legend labels -->
+                    <div class="flex flex-wrap items-center gap-4 text-xs font-medium">
+                        <span class="flex items-center gap-1.5 text-indigo-400">
+                            <span class="w-3 h-1 bg-indigo-500 rounded"></span> Portfolio
+                        </span>
+                        <span class="flex items-center gap-1.5 text-blue-400">
+                            <span class="w-3 h-1 bg-blue-500 rounded"></span> S&amp;P 500
+                        </span>
+                        <span class="flex items-center gap-1.5 text-emerald-400">
+                            <span class="w-3 h-1 bg-emerald-500 rounded"></span> MSCI World
+                        </span>
+                        <span class="flex items-center gap-1.5 text-amber-400">
+                            <span class="w-3 h-1 bg-amber-500 rounded"></span> Bitcoin
+                        </span>
+                    </div>
+                </div>
+                <div class="h-80 relative">
+                    <canvas id="chart-benchmark"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB: DIVIDENDS ================= -->
+        <div id="view-dividends" class="tab-view hidden space-y-6">
+            <!-- Header with controls -->
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                        <span>Dividends &amp; Income Forecast</span>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-950/80 text-emerald-400 border border-emerald-800/40 font-mono">Passive Cash Flow</span>
+                    </h2>
+                    <p class="text-xs text-gray-400">Forecasted dividend income, calendar payout timeline, and yield metrics.</p>
+                </div>
+                <button id="btn-refresh-dividends" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-emerald-400 border border-emerald-700/40 transition">
+                    <svg id="icon-refresh-divs" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span>Update Dividend Rates</span>
+                </button>
+            </div>
+
+            <!-- Dividend KPI Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="card-glass rounded-2xl p-5">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Annual Dividend Income</div>
+                    <div id="div-kpi-annual" class="text-2xl font-extrabold font-mono text-emerald-400 tracking-tight">€ 0.00</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Projected 12M Payout</div>
+                </div>
+                <div class="card-glass rounded-2xl p-5">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Monthly Average</div>
+                    <div id="div-kpi-monthly" class="text-2xl font-extrabold font-mono text-white tracking-tight">€ 0.00</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Passive Cash Flow / Month</div>
+                </div>
+                <div class="card-glass rounded-2xl p-5">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Portfolio Dividend Yield</div>
+                    <div id="div-kpi-yield" class="text-2xl font-extrabold font-mono text-indigo-400 tracking-tight">0.00%</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Weighted by Market Value</div>
+                </div>
+                <div class="card-glass rounded-2xl p-5">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Yield On Cost</div>
+                    <div id="div-kpi-yoc" class="text-2xl font-extrabold font-mono text-amber-400 tracking-tight">0.00%</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Based on Invested Amount</div>
+                </div>
+            </div>
+
+            <!-- Charts & Calendar Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- 12-Month Projected Bar Chart (2 cols) -->
+                <div class="card-glass rounded-2xl p-6 lg:col-span-2 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            12-Month Projected Income Schedule
+                        </h3>
+                        <span class="text-xs text-gray-400 font-mono">Calendar Months</span>
+                    </div>
+                    <div class="h-64 relative">
+                        <canvas id="chart-dividend-monthly"></canvas>
+                    </div>
+                </div>
+
+                <!-- Upcoming Dividends Timeline (1 col) -->
+                <div class="card-glass rounded-2xl p-6 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <span>Upcoming Payouts</span>
+                        </h3>
+                        <span class="badge-emerald text-xs px-2 py-0.5 rounded-full font-mono">Estimated</span>
+                    </div>
+                    <div id="upcoming-dividends-list" class="space-y-3 flex-1 overflow-y-auto max-h-64 pr-1">
+                        <!-- Injected via JavaScript -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dividend Holdings Table -->
+            <div class="card-glass rounded-2xl overflow-hidden shadow-xl">
+                <div class="p-4 border-b border-gray-800 bg-gray-900/60 flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-white">Dividend-Paying Holdings Breakdown</h3>
+                    <span class="text-xs text-gray-400">All amounts converted to EUR</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-gray-800 bg-gray-900/40 text-xs uppercase font-semibold text-gray-400 tracking-wider">
+                                <th class="py-3 px-4">Asset</th>
+                                <th class="py-3 px-4">Broker</th>
+                                <th class="py-3 px-4 text-right">Shares</th>
+                                <th class="py-3 px-4 text-right">Annual Div / Share</th>
+                                <th class="py-3 px-4 text-right">Yield</th>
+                                <th class="py-3 px-4 text-right">Annual Payout (€)</th>
+                                <th class="py-3 px-4 text-center">Frequency</th>
+                                <th class="py-3 px-4 text-right">Next Pay Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dividend-holdings-table-body" class="divide-y divide-gray-800/40 text-sm">
+                            <!-- Injected via JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB: NET WORTH & REPORTS ================= -->
+        <div id="view-history" class="tab-view hidden space-y-8">
+            <!-- Header & Actions -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                        <svg class="w-6 h-6 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                        Historical Net Worth & Performance Reports
+                    </h2>
+                    <p class="text-xs text-gray-400">Track your portfolio wealth curve, invested capital vs. market gains, and monthly performance statements.</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button id="btn-take-snapshot" class="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200 border border-gray-700 shadow transition active:scale-95">
+                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <span>Take Snapshot</span>
+                    </button>
+                    <a id="btn-export-snapshots-csv" href="/api/history/export-csv" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition active:scale-95">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Export CSV</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- KPI Row -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div class="card-glass rounded-2xl p-5">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Period Start Value</div>
+                    <div id="hist-kpi-start" class="text-2xl font-extrabold font-mono text-gray-200 tracking-tight">€ 0.00</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Initial recorded net worth</div>
+                </div>
+                <div class="card-glass rounded-2xl p-5">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Current Net Worth</div>
+                    <div id="hist-kpi-current" class="text-2xl font-extrabold font-mono text-indigo-400 tracking-tight">€ 0.00</div>
+                    <div class="text-[11px] text-gray-500 mt-1">Consolidated holdings today</div>
+                </div>
+                <div class="card-glass rounded-2xl p-5">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Period Net Change</div>
+                    <div id="hist-kpi-change" class="text-2xl font-extrabold font-mono text-emerald-400 tracking-tight">+€ 0.00</div>
+                    <div id="hist-kpi-change-pct" class="text-[11px] text-emerald-400 font-semibold mt-1">+0.00%</div>
+                </div>
+                <div class="card-glass rounded-2xl p-5">
+                    <div class="text-xs text-gray-400 uppercase font-semibold mb-1">All-Time High (ATH)</div>
+                    <div id="hist-kpi-ath" class="text-2xl font-extrabold font-mono text-amber-400 tracking-tight">€ 0.00</div>
+                    <div id="hist-kpi-ath-date" class="text-[11px] text-gray-500 mt-1">-</div>
+                </div>
+            </div>
+
+            <!-- Historical Net Worth Chart Card -->
+            <div class="card-glass rounded-2xl p-6 shadow-xl space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-gray-800">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-bold text-white">Display Breakdown:</span>
+                        <div class="flex items-center bg-gray-900 rounded-lg p-1 border border-gray-800 text-xs">
+                            <button id="btn-mode-capital" class="hist-mode-btn px-3 py-1 rounded bg-indigo-600 text-white font-semibold shadow transition">Net Worth vs Capital</button>
+                            <button id="btn-mode-broker" class="hist-mode-btn px-3 py-1 rounded text-gray-400 hover:text-white transition">By Broker</button>
+                            <button id="btn-mode-asset" class="hist-mode-btn px-3 py-1 rounded text-gray-400 hover:text-white transition">By Asset Class</button>
+                        </div>
+                    </div>
+
+                    <!-- Timeframe Pills -->
+                    <div class="flex items-center gap-1.5 bg-gray-900 rounded-lg p-1 border border-gray-800 self-start md:self-auto">
+                        <button class="history-tf-btn px-2.5 py-1 rounded text-xs font-semibold text-gray-400 hover:text-white" data-tf="1W">1W</button>
+                        <button class="history-tf-btn px-2.5 py-1 rounded text-xs font-semibold text-gray-400 hover:text-white" data-tf="1M">1M</button>
+                        <button class="history-tf-btn px-2.5 py-1 rounded text-xs font-semibold text-gray-400 hover:text-white" data-tf="3M">3M</button>
+                        <button class="history-tf-btn px-2.5 py-1 rounded text-xs font-semibold text-gray-400 hover:text-white" data-tf="6M">6M</button>
+                        <button class="history-tf-btn px-2.5 py-1 rounded text-xs font-semibold text-gray-400 hover:text-white" data-tf="1Y">1Y</button>
+                        <button class="history-tf-btn px-2.5 py-1 rounded text-xs font-semibold text-gray-400 hover:text-white" data-tf="YTD">YTD</button>
+                        <button class="history-tf-btn px-2.5 py-1 rounded text-xs font-semibold bg-indigo-600 text-white shadow" data-tf="ALL">ALL</button>
+                    </div>
+                </div>
+
+                <div class="h-80 relative">
+                    <canvas id="chart-history-net-worth"></canvas>
+                </div>
+            </div>
+
+            <!-- Reports Section (Monthly and Annual Performance Statements) -->
+            <div class="space-y-6">
+                <!-- Monthly Performance Statement -->
+                <div class="card-glass rounded-2xl overflow-hidden shadow-xl">
+                    <div class="p-4 border-b border-gray-800 bg-gray-900/60 flex items-center justify-between">
+                        <div>
+                            <h3 class="text-sm font-bold text-white">Monthly Performance Statement</h3>
+                            <p class="text-xs text-gray-400">Net capital inflows, market appreciation, and return % per calendar month.</p>
+                        </div>
+                        <span class="text-xs font-mono text-indigo-400 bg-indigo-950/60 px-2.5 py-1 rounded border border-indigo-800/40">EUR Realized &amp; Unrealized</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-gray-800 bg-gray-900/40 text-xs uppercase font-semibold text-gray-400 tracking-wider">
+                                    <th class="py-3 px-4">Period</th>
+                                    <th class="py-3 px-4 text-right">Start Value</th>
+                                    <th class="py-3 px-4 text-right">Deposits / Inflows</th>
+                                    <th class="py-3 px-4 text-right">Withdrawals</th>
+                                    <th class="py-3 px-4 text-right">End Value</th>
+                                    <th class="py-3 px-4 text-right">Market Gain / Loss</th>
+                                    <th class="py-3 px-4 text-right">Return %</th>
+                                </tr>
+                            </thead>
+                            <tbody id="monthly-report-table-body" class="divide-y divide-gray-800/40 text-sm font-mono">
+                                <!-- Injected via JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Annual Summary Table -->
+                <div class="card-glass rounded-2xl overflow-hidden shadow-xl">
+                    <div class="p-4 border-b border-gray-800 bg-gray-900/60 flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-white">Annual Investment Summary</h3>
+                        <span class="text-xs text-gray-400">Cumulative Year-over-Year Growth</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-gray-800 bg-gray-900/40 text-xs uppercase font-semibold text-gray-400 tracking-wider">
+                                    <th class="py-3 px-4">Year</th>
+                                    <th class="py-3 px-4 text-right">Starting Net Worth</th>
+                                    <th class="py-3 px-4 text-right">Ending Net Worth</th>
+                                    <th class="py-3 px-4 text-right">Net Contributions</th>
+                                    <th class="py-3 px-4 text-right">Total Gain (€)</th>
+                                    <th class="py-3 px-4 text-right">Return %</th>
+                                </tr>
+                            </thead>
+                            <tbody id="annual-report-table-body" class="divide-y divide-gray-800/40 text-sm font-mono">
+                                <!-- Injected via JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 3: TRANSACTIONS ================= -->
+        <div id="view-transactions" class="tab-view hidden space-y-6">
+
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-bold text-white">Transaction History</h2>
+                    <p class="text-xs text-gray-400">Consolidated record of all trades, dividends, deposits, and fees.</p>
+                </div>
+            </div>
+
+            <div class="card-glass rounded-2xl overflow-hidden shadow-xl">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-gray-800 bg-gray-900/60 text-xs uppercase font-semibold text-gray-400 tracking-wider">
+                                <th class="py-3 px-4">Timestamp</th>
+                                <th class="py-3 px-4">Broker</th>
+                                <th class="py-3 px-4">Type</th>
+                                <th class="py-3 px-4">Symbol</th>
+                                <th class="py-3 px-4 text-right">Quantity</th>
+                                <th class="py-3 px-4 text-right">Price</th>
+                                <th class="py-3 px-4 text-right">Total Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tx-table-body" class="divide-y divide-gray-800/40">
+                            <!-- Injected by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 4: INTEGRATIONS ================= -->
+        <div id="view-integrations" class="tab-view hidden space-y-8">
+            <div>
+                <h2 class="text-xl font-bold text-white">Broker Connections</h2>
+                <p class="text-xs text-gray-400">Connect Bitpanda and Interactive Brokers via automated APIs or statement uploads.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- 1. BITPANDA CARD -->
+                <div class="card-glass rounded-2xl p-6 flex flex-col justify-between space-y-6">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center font-bold text-blue-400 text-lg">
+                                    🐼
+                                </div>
+                                <div>
+                                    <h3 class="text-lg font-bold text-white">Bitpanda</h3>
+                                    <p class="text-xs text-gray-400">Crypto, Metals, Stocks & Cash</p>
+                                </div>
+                            </div>
+                            <span id="status-badge-bitpanda" class="badge-amber text-xs px-2.5 py-1 rounded-full font-semibold">
+                                Checking...
+                            </span>
+                        </div>
+
+                        <!-- Instructions -->
+                        <div class="bg-gray-900/70 border border-gray-800 rounded-xl p-4 text-xs text-gray-300 space-y-2">
+                            <div class="font-bold text-gray-200">How to get your Bitpanda API Key:</div>
+                            <ol class="list-decimal list-inside space-y-1 text-gray-400">
+                                <li>Log in to <span class="text-indigo-400">bitpanda.com</span></li>
+                                <li>Click on your Profile avatar &gt; <strong>API Keys</strong></li>
+                                <li>Create a new API Key with <strong>Read</strong> permissions for Wallets & Trades</li>
+                                <li>Paste your generated key below</li>
+                            </ol>
+                        </div>
+
+                        <!-- Key Input -->
+                        <div class="space-y-2">
+                            <label class="block text-xs font-semibold text-gray-300">Bitpanda API Key</label>
+                            <input id="bp-api-key-input" type="password" placeholder="Paste your Bitpanda API key here..." class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-gray-200 focus:outline-none focus:border-indigo-500 font-mono">
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="flex flex-wrap gap-2 pt-2">
+                            <button id="btn-test-bitpanda" class="px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200 border border-gray-700 transition">
+                                Test Key
+                            </button>
+                            <button id="btn-save-bitpanda" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+                                Save Key
+                            </button>
+                            <button id="btn-sync-bitpanda" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition ml-auto">
+                                Sync Bitpanda
+                            </button>
+                        </div>
+
+                        <!-- CSV Upload Fallback -->
+                        <div class="pt-4 border-t border-gray-800/80">
+                            <label class="block text-xs font-semibold text-gray-400 mb-2">Or import Bitpanda Trades CSV:</label>
+                            <input id="bp-csv-input" type="file" accept=".csv" class="block w-full text-xs text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-gray-800 file:text-indigo-400 hover:file:bg-gray-700 cursor-pointer">
+                        </div>
+                    </div>
+
+                    <div class="text-[11px] text-gray-500 flex justify-between pt-2">
+                        <span>Last Synced:</span>
+                        <span id="bitpanda-last-sync" class="font-mono text-gray-400">Never</span>
+                    </div>
+                </div>
+
+                <!-- 2. INTERACTIVE BROKERS CARD -->
+                <div class="card-glass rounded-2xl p-6 flex flex-col justify-between space-y-6">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center font-bold text-rose-400 text-lg">
+                                    IB
+                                </div>
+                                <div>
+                                    <h3 class="text-lg font-bold text-white">Interactive Brokers</h3>
+                                    <p class="text-xs text-gray-400">Global Equities, ETFs & Options</p>
+                                </div>
+                            </div>
+                            <span id="status-badge-ibkr" class="badge-amber text-xs px-2.5 py-1 rounded-full font-semibold">
+                                Checking...
+                            </span>
+                        </div>
+
+                        <!-- Instructions -->
+                        <div class="bg-gray-900/70 border border-gray-800 rounded-xl p-4 text-xs text-gray-300 space-y-2">
+                            <div class="font-bold text-gray-200">How to configure IBKR Flex Web Service:</div>
+                            <ol class="list-decimal list-inside space-y-1 text-gray-400">
+                                <li>Log in to IBKR Client Portal &gt; <strong>Performance & Reports &gt; Flex Queries</strong></li>
+                                <li>In <strong>Activity Flex Query</strong>, create a query selecting: <em>Open Positions, Cash Report, Trades</em></li>
+                                <li>Save to get your <strong>Query ID</strong></li>
+                                <li>Under Flex Queries, click the <strong>Gear icon</strong> next to Flex Web Service to generate your <strong>Token</strong></li>
+                            </ol>
+                        </div>
+
+                        <!-- Credentials Inputs -->
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-300 mb-1">Flex Web Service Token</label>
+                                <input id="ibkr-token-input" type="password" placeholder="Paste your IBKR Flex Token..." class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2 text-sm text-gray-200 focus:outline-none focus:border-indigo-500 font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-300 mb-1">Activity Query ID</label>
+                                <input id="ibkr-query-input" type="text" placeholder="e.g. 987654" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2 text-sm text-gray-200 focus:outline-none focus:border-indigo-500 font-mono">
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="flex flex-wrap gap-2 pt-2">
+                            <button id="btn-test-ibkr" class="px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200 border border-gray-700 transition">
+                                Test Credentials
+                            </button>
+                            <button id="btn-save-ibkr" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+                                Save Credentials
+                            </button>
+                            <button id="btn-sync-ibkr" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition ml-auto">
+                                Sync IBKR
+                            </button>
+                        </div>
+
+                        <!-- CSV Upload Fallback -->
+                        <div class="pt-4 border-t border-gray-800/80">
+                            <label class="block text-xs font-semibold text-gray-400 mb-2">Or upload IBKR Activity Statement CSV:</label>
+                            <input id="ibkr-csv-input" type="file" accept=".csv" class="block w-full text-xs text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-gray-800 file:text-rose-400 hover:file:bg-gray-700 cursor-pointer">
+                        </div>
+                    </div>
+
+                    <div class="text-[11px] text-gray-500 flex justify-between pt-2">
+                        <span>Last Synced:</span>
+                        <span id="ibkr-last-sync" class="font-mono text-gray-400">Never</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 5: SETTINGS & TOOLS ================= -->
+        <div id="view-settings" class="tab-view hidden space-y-6 max-w-3xl">
+            <div>
+                <h2 class="text-xl font-bold text-white">Application Settings</h2>
+                <p class="text-xs text-gray-400">Manage base reporting preferences, testing tools, and data privacy.</p>
+            </div>
+
+            <!-- Currency & Privacy Card -->
+            <div class="card-glass rounded-2xl p-6 space-y-4">
+                <h3 class="text-base font-bold text-white">Reporting Currency & FX</h3>
+                <div class="flex items-center justify-between text-sm">
+                    <div>
+                        <div class="font-medium text-gray-200">Base Currency</div>
+                        <div class="text-xs text-gray-400">All foreign currencies (USD, GBP, CHF) are automatically converted using live ECB rates.</div>
+                    </div>
+                    <span class="font-mono font-bold text-indigo-400 px-3 py-1 rounded-lg bg-indigo-950/80 border border-indigo-800/40">
+                        EUR (€)
+                    </span>
+                </div>
+            </div>
+
+            <!-- Scheduled Auto-Sync Card -->
+            <div class="card-glass rounded-2xl p-6 space-y-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            Automated Background Auto-Sync
+                        </h3>
+                        <p class="text-xs text-gray-400 mt-1">Periodically refresh exchange rates, pull latest broker balances, update dividends, and record net worth snapshots.</p>
+                    </div>
+                    <span id="autosync-status-badge" class="badge-emerald text-xs px-2.5 py-1 rounded-full font-semibold">Active</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                    <!-- Enable Toggle -->
+                    <div class="bg-gray-900/60 p-4 rounded-xl border border-gray-800 flex items-center justify-between">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Enable Auto-Sync</div>
+                            <div class="text-xs text-gray-400">Run background sync daemon</div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input id="autosync-enabled-toggle" type="checkbox" checked class="sr-only peer">
+                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+
+                    <!-- Frequency Selector -->
+                    <div class="bg-gray-900/60 p-4 rounded-xl border border-gray-800 flex items-center justify-between">
+                        <div>
+                            <div class="text-sm font-semibold text-white">Sync Frequency</div>
+                            <div class="text-xs text-gray-400">How often to poll brokers</div>
+                        </div>
+                        <select id="autosync-interval-select" class="bg-gray-800 border border-gray-700 text-xs font-semibold text-white rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500 font-mono">
+                            <option value="1">Every 1 Hour</option>
+                            <option value="2">Every 2 Hours</option>
+                            <option value="6" selected>Every 6 Hours</option>
+                            <option value="12">Every 12 Hours</option>
+                            <option value="24">Every 24 Hours</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Last / Next status -->
+                <div class="bg-gray-900/40 p-3 rounded-xl border border-gray-800/80 text-xs text-gray-400 space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span>Last Auto-Sync:</span>
+                        <span id="autosync-last-time" class="font-mono text-gray-200">Checking...</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span>Next Scheduled Run:</span>
+                        <span id="autosync-next-time" class="font-mono text-indigo-400">Checking...</span>
+                    </div>
+                    <div id="autosync-details-row" class="pt-1 text-[11px] text-gray-500 border-t border-gray-800/60">
+                        <span id="autosync-details-text">System waiting for next cycle.</span>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex items-center gap-3">
+                    <button id="btn-save-autosync" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+                        Save Schedule
+                    </button>
+                    <button id="btn-trigger-autosync" class="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200 transition">
+                        Sync &amp; Snapshot Now
+                    </button>
+                </div>
+            </div>
+
+            <!-- Demo Mode Card -->
+
+            <div class="card-glass rounded-2xl p-6 space-y-4">
+                <h3 class="text-base font-bold text-white">Instant Demo & Test Drive</h3>
+                <p class="text-xs text-gray-300">
+                    Want to see how SvenInvest visualizes a combined Bitpanda (Bitcoin, Ethereum, Gold) and Interactive Brokers (VWCE ETF, Apple, Microsoft, USD Cash) portfolio immediately?
+                </p>
+                <div>
+                    <button id="btn-load-demo" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition">
+                        Load Demo Portfolio (1-Click)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Danger Zone Card -->
+            <div class="card-glass rounded-2xl p-6 border-rose-900/30 space-y-4">
+                <h3 class="text-base font-bold text-rose-400">Data Management</h3>
+                <p class="text-xs text-gray-400">
+                    Reset local database. Clears all stored holdings and transaction history.
+                </p>
+                <div>
+                    <button id="btn-clear-all" class="px-4 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/40 text-rose-300 text-xs font-semibold transition">
+                        Clear All Portfolio Data
+                    </button>
+                </div>
+            </div>
+
+            <!-- Local Privacy Callout -->
+            <div class="bg-gray-900/60 border border-gray-800 rounded-2xl p-5 flex items-start gap-3 text-xs text-gray-400">
+                <svg class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                <div>
+                    <strong class="text-gray-200">100% Local & Private:</strong> SvenInvest runs entirely on your local machine (`localhost`). Your API keys, tokens, holdings, and financial transactions are stored strictly in your local SQLite database and are never sent to external third parties.
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal: Add Manual Asset -->
+    <div id="modal-manual-asset" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-[#141923] border border-gray-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                <h3 class="text-base font-bold text-white">Add Offline / Manual Asset</h3>
+                <button id="btn-close-manual-modal" class="text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <form id="form-manual-asset" class="space-y-4 text-xs">
+                <div>
+                    <label class="block font-semibold text-gray-300 mb-1">Ticker / Symbol</label>
+                    <input id="manual-symbol" type="text" placeholder="e.g. BTC, PHYS, REAL_ESTATE" required class="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-gray-100 font-mono uppercase">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-300 mb-1">Asset Name</label>
+                    <input id="manual-name" type="text" placeholder="e.g. Cold Storage Bitcoin, Sprott Gold" required class="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-gray-100">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-gray-300 mb-1">Asset Class</label>
+                        <select id="manual-class" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-gray-100">
+                            <option value="crypto">Crypto</option>
+                            <option value="stock">Stock</option>
+                            <option value="etf">ETF</option>
+                            <option value="commodity">Commodity / Metal</option>
+                            <option value="cash">Cash</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-gray-300 mb-1">Currency</label>
+                        <select id="manual-currency" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-gray-100">
+                            <option value="EUR">EUR (€)</option>
+                            <option value="USD">USD ($)</option>
+                            <option value="GBP">GBP (£)</option>
+                            <option value="CHF">CHF (Fr.)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-semibold text-gray-300 mb-1">Quantity</label>
+                        <input id="manual-qty" type="number" step="any" required placeholder="1.0" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-gray-100 font-mono">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-gray-300 mb-1">Cost Basis</label>
+                        <input id="manual-cost" type="number" step="any" placeholder="Total Cost" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-gray-100 font-mono">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-gray-300 mb-1">Current Price</label>
+                        <input id="manual-price" type="number" step="any" placeholder="Unit Price" class="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-gray-100 font-mono">
+                    </div>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-gray-800">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-white">Save Asset</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notification Toast Element -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl bg-gray-900 text-white shadow-2xl transition-all duration-300 transform translate-y-12 opacity-0 pointer-events-none">
+        <span id="toast-message" class="text-sm font-medium">Notification</span>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-gray-800/60 py-6 text-center text-xs text-gray-500">
+        SvenInvest &bull; Privacy-First Bitpanda &amp; Interactive Brokers Portfolio Intelligence
+    </footer>
+
+    <!-- Scripts -->
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

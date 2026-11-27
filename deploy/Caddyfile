@@ -1,0 +1,9 @@
+# Caddyfile for SvenInvest (Automatic HTTPS with Let's Encrypt)
+# Replace 'invest.yourdomain.com' with your actual domain or dynamic DNS
+
+invest.yourdomain.com {
+    reverse_proxy 127.0.0.1:8000
+
+    # Optional: Rate limiting and compression
+    encode gzip zstd
+}
