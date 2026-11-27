@@ -3,22 +3,48 @@ import csv
 import io
 import httpx
 from datetime import datetime
-from app.config import BITPANDA_API_URL, BITPANDA_PUBLIC_API_URL, DATA_DIR
+from app.config import BITPANDA_API_URL, BITPANDA_PUBLIC_API_URL, DATA_DIR, BASE_DIR
 from app.database import get_db, set_setting, get_setting
 from app.services.market_data import convert_to_eur
 import json
 
 logger = logging.getLogger(__name__)
 
+BUNDLED_ASSETS_CACHE = BASE_DIR / "data" / "bitpanda_assets_cache.json"
 ASSETS_CACHE_FILE = DATA_DIR / "bitpanda_assets_cache.json"
+
+BUNDLED_CURRENCIES_CACHE = BASE_DIR / "data" / "bitpanda_currencies_cache.json"
 CURRENCIES_CACHE_FILE = DATA_DIR / "bitpanda_currencies_cache.json"
+
+def resolve_asset_info(aid: str, cid: str, assets_meta: dict, currencies_meta: dict) -> tuple:
+    """Resolve asset symbol, full name, and category from Bitpanda metadata."""
+    if aid and aid in assets_meta:
+        m = assets_meta[aid]
+        sym = (m.get("symbol") or "UNKNOWN").upper()
+        name = m.get("name") or sym
+        grp = (m.get("group") or "").lower()
+        typ = (m.get("type") or "").lower()
+        cat = "etf" if "etf" in grp or "etf" in name.lower() else ("stock" if "equity" in typ or "stock" in grp else "crypto")
+        return sym, name, cat
+    if cid and cid in currencies_meta:
+        m = currencies_meta[cid]
+        sym = (m.get("symbol") or "EUR").upper()
+        name = m.get("name") or f"{sym} Cash"
+        return sym, name, "cash"
+    return "EUR", "EUR Cash", "cash"
 
 async def fetch_bitpanda_assets_metadata(client: httpx.AsyncClient) -> dict:
     """Fetch all tradeable asset metadata (symbol, name, group, type) from Bitpanda Public API with disk cache."""
-    # Check disk cache first
+    # Check runtime cache or bundled repository file first
+    cache_path = None
     if ASSETS_CACHE_FILE.exists():
+        cache_path = ASSETS_CACHE_FILE
+    elif BUNDLED_ASSETS_CACHE.exists():
+        cache_path = BUNDLED_ASSETS_CACHE
+
+    if cache_path:
         try:
-            with open(ASSETS_CACHE_FILE, "r", encoding="utf-8") as f:
+            with open(cache_path, "r", encoding="utf-8") as f:
                 cached = json.load(f)
                 if cached and len(cached) > 0:
                     return cached
@@ -44,18 +70,27 @@ async def fetch_bitpanda_assets_metadata(client: httpx.AsyncClient) -> dict:
 
         # Save to disk cache
         if assets:
-            with open(ASSETS_CACHE_FILE, "w", encoding="utf-8") as f:
-                json.dump(assets, f)
-            logger.info(f"Cached {len(assets)} Bitpanda assets to {ASSETS_CACHE_FILE}")
+            try:
+                with open(ASSETS_CACHE_FILE, "w", encoding="utf-8") as f:
+                    json.dump(assets, f)
+                logger.info(f"Cached {len(assets)} Bitpanda assets to {ASSETS_CACHE_FILE}")
+            except OSError:
+                pass
     except Exception as e:
         logger.warning(f"Error fetching Bitpanda asset metadata: {e}")
     return assets
 
 async def fetch_bitpanda_currencies_metadata(client: httpx.AsyncClient) -> dict:
     """Fetch fiat currencies metadata from Bitpanda Public API with disk cache."""
+    cache_path = None
     if CURRENCIES_CACHE_FILE.exists():
+        cache_path = CURRENCIES_CACHE_FILE
+    elif BUNDLED_CURRENCIES_CACHE.exists():
+        cache_path = BUNDLED_CURRENCIES_CACHE
+
+    if cache_path:
         try:
-            with open(CURRENCIES_CACHE_FILE, "r", encoding="utf-8") as f:
+            with open(cache_path, "r", encoding="utf-8") as f:
                 cached = json.load(f)
                 if cached:
                     return cached
@@ -68,8 +103,11 @@ async def fetch_bitpanda_currencies_metadata(client: httpx.AsyncClient) -> dict:
         if resp.status_code == 200:
             for c in resp.json().get("data", []):
                 currencies[c["id"]] = c
-            with open(CURRENCIES_CACHE_FILE, "w", encoding="utf-8") as f:
-                json.dump(currencies, f)
+            try:
+                with open(CURRENCIES_CACHE_FILE, "w", encoding="utf-8") as f:
+                    json.dump(currencies, f)
+            except OSError:
+                pass
     except Exception as e:
         logger.warning(f"Error fetching Bitpanda currencies: {e}")
     return currencies
@@ -222,77 +260,273 @@ async def sync_bitpanda(api_key: str, fx_rates: dict) -> dict:
                         "last_updated": now
                     })
 
-            # Fetch Operations (Transactions, Trades, Earn Rewards)
+            # Fetch Operations (Transactions, Trades, Dividends, Rewards) with cursor pagination
             try:
-                ops_resp = await client.get(f"{BITPANDA_PUBLIC_API_URL}/operations?pageSize=50", headers=headers)
-                if ops_resp.status_code == 200:
-                    ops_data = ops_resp.json().get("data", [])
-                    for op in ops_data:
-                        op_id = op.get("operation_id", "")
-                        op_type = op.get("operation_type", "").upper()
-                        txs = op.get("transactions", [])
-                        
-                        for tx in txs:
-                            tx_id = tx.get("transaction_id", op_id)
-                            flow = tx.get("flow", "INCOMING")
-                            t_type = (tx.get("transaction_type") or op_type).upper()
-                            
-                            # Determine action
-                            if "BUY" in t_type or "BUY" in op_type:
-                                action = "BUY"
-                            elif "SELL" in t_type or "SELL" in op_type:
-                                action = "SELL"
-                            elif "REWARD" in op_type:
-                                action = "DIVIDEND"
-                            elif "DEPOSIT" in op_type or "INCOMING" in flow:
-                                action = "DEPOSIT"
-                            elif "WITHDRAWAL" in op_type or "OUTGOING" in flow:
-                                action = "WITHDRAWAL"
-                            else:
-                                action = t_type
-                            
-                            tx_aid = tx.get("asset_id")
-                            tx_cid = tx.get("currency_id")
-                            
-                            sym = "EUR"
-                            name = "EUR Cash"
-                            cat = "cash"
-                            if tx_aid and tx_aid in assets_meta:
-                                a = assets_meta[tx_aid]
-                                sym = a.get("symbol", "").upper()
-                                name = a.get("name", sym)
-                                cat = "stock" if "equity" in a.get("type", "") else "crypto"
-                            elif tx_cid and tx_cid in currencies_meta:
-                                sym = currencies_meta[tx_cid].get("symbol", "EUR").upper()
-                                name = currencies_meta[tx_cid].get("name", sym)
-                                cat = "cash"
+                all_ops = []
+                cursor = None
+                while True:
+                    url = f"{BITPANDA_PUBLIC_API_URL}/operations?pageSize=100"
+                    if cursor:
+                        url += f"&cursor={cursor}"
+                    ops_resp = await client.get(url, headers=headers)
+                    if ops_resp.status_code != 200:
+                        break
+                    res_json = ops_resp.json()
+                    all_ops.extend(res_json.get("data", []))
+                    if not res_json.get("has_next_page") or not res_json.get("next_cursor"):
+                        break
+                    cursor = res_json.get("next_cursor")
+                    if len(all_ops) >= 500:
+                        break
 
-                            qty = float(tx.get("asset_amount", {}).get("value", 0) or 0)
-                            if qty <= 0:
-                                continue
-                            
-                            fee = float(tx.get("fee_amount", {}).get("value", 0) or 0)
-                            trade_info = tx.get("trade", {})
-                            price = float(trade_info.get("rate", 0) or 0)
-                            date_str = tx.get("credited_at") or now
-                            
+                for op in all_ops:
+                    op_id = op.get("operation_id", "")
+                    op_type = op.get("operation_type", "").lower()
+                    txs = op.get("transactions", [])
+
+                    # 1. Skip temporary order holds / reserves completely
+                    if "reserve" in op_type:
+                        continue
+
+                    # 2. Buy operations (stock_exchange_buy, buy, etc.)
+                    if "buy" in op_type:
+                        asset_tx = next((t for t in txs if t.get("asset_id") and t.get("flow") == "INCOMING"), None)
+                        cash_tx = next((t for t in txs if t.get("currency_id") and t.get("flow") == "OUTGOING" and t.get("transaction_type") in ("buy", "transfer")), None)
+                        fee_tx = next((t for t in txs if t.get("transaction_type") == "fee"), None)
+
+                        if not asset_tx:
+                            asset_tx = next((t for t in txs if t.get("asset_id")), None)
+
+                        if asset_tx:
+                            aid = asset_tx.get("asset_id")
+                            sym, name, cat = resolve_asset_info(aid, None, assets_meta, currencies_meta)
+                            qty = float(asset_tx.get("asset_amount", {}).get("value", 0) or 0)
+                            trade = asset_tx.get("trade") or (cash_tx.get("trade") if cash_tx else {}) or {}
+                            rate = float(trade.get("rate", 0) or 0)
+
+                            fee = 0.0
+                            if fee_tx:
+                                fee = float(fee_tx.get("asset_amount", {}).get("value", 0) or 0)
+                            elif trade.get("fee"):
+                                fee = float(trade["fee"].get("value", 0) or 0)
+
+                            if rate > 0:
+                                total = round(qty * rate + fee, 2)
+                            else:
+                                cash_spent = float(cash_tx.get("asset_amount", {}).get("value", 0) or 0) if cash_tx else 0.0
+                                total = round(cash_spent + fee, 2)
+                                if qty > 0:
+                                    rate = round((total - fee) / qty, 4)
+
+                            timestamp = asset_tx.get("credited_at") or op.get("created_at") or now
+
                             transactions_to_save.append({
-                                "external_id": f"bp_op_{tx_id}_{sym}",
+                                "external_id": f"bp_op_{op_id}",
                                 "broker": "bitpanda",
-                                "timestamp": date_str,
-                                "type": action,
+                                "timestamp": timestamp,
+                                "type": "BUY",
                                 "symbol": sym,
                                 "name": name,
                                 "asset_class": cat,
                                 "quantity": qty,
-                                "price": price,
+                                "price": rate,
                                 "price_currency": "EUR",
-                                "total_amount": round(qty * price, 2) if price > 0 else qty,
+                                "total_amount": total,
                                 "fee": fee,
                                 "fee_currency": "EUR",
                                 "realized_pnl_eur": 0.0,
-                                "notes": f"Bitpanda {op_type.replace('_', ' ').title()}"
+                                "notes": "Bitpanda Stock Exchange Trade" if "stock_exchange" in op_type else "Bitpanda Buy"
                             })
+                            continue
+
+                    # 3. Sell operations (stock_exchange_sell, sell, etc.)
+                    elif "sell" in op_type:
+                        asset_tx = next((t for t in txs if t.get("asset_id") and t.get("flow") == "OUTGOING" and t.get("transaction_type") in ("sell", "transfer")), None)
+                        if not asset_tx:
+                            asset_tx = next((t for t in txs if t.get("asset_id") and t.get("flow") == "OUTGOING"), None)
+                        cash_tx = next((t for t in txs if t.get("currency_id") and t.get("flow") == "INCOMING" and t.get("transaction_type") == "sell"), None)
+                        fee_tx = next((t for t in txs if t.get("transaction_type") == "fee"), None)
+
+                        if asset_tx:
+                            aid = asset_tx.get("asset_id")
+                            sym, name, cat = resolve_asset_info(aid, None, assets_meta, currencies_meta)
+                            qty = float(asset_tx.get("asset_amount", {}).get("value", 0) or 0)
+                            trade = asset_tx.get("trade") or (cash_tx.get("trade") if cash_tx else {}) or {}
+                            rate = float(trade.get("rate", 0) or 0)
+
+                            fee = 0.0
+                            if fee_tx:
+                                fee = float(fee_tx.get("asset_amount", {}).get("value", 0) or 0)
+                            elif trade.get("fee"):
+                                fee = float(trade["fee"].get("value", 0) or 0)
+
+                            if rate > 0:
+                                total = round(qty * rate, 2)
+                            else:
+                                cash_received = float(cash_tx.get("asset_amount", {}).get("value", 0) or 0) if cash_tx else 0.0
+                                total = round(cash_received, 2)
+                                if qty > 0:
+                                    rate = round(total / qty, 4)
+
+                            timestamp = asset_tx.get("credited_at") or op.get("created_at") or now
+
+                            transactions_to_save.append({
+                                "external_id": f"bp_op_{op_id}",
+                                "broker": "bitpanda",
+                                "timestamp": timestamp,
+                                "type": "SELL",
+                                "symbol": sym,
+                                "name": name,
+                                "asset_class": cat,
+                                "quantity": qty,
+                                "price": rate,
+                                "price_currency": "EUR",
+                                "total_amount": total,
+                                "fee": fee,
+                                "fee_currency": "EUR",
+                                "realized_pnl_eur": 0.0,
+                                "notes": "Bitpanda Stock Exchange Trade" if "stock_exchange" in op_type else "Bitpanda Sell"
+                            })
+                            continue
+
+                    # 4. Swaps (swap, dust_swap)
+                    elif "swap" in op_type:
+                        out_asset = next((t for t in txs if t.get("asset_id") and t.get("flow") == "OUTGOING"), None)
+                        in_asset = next((t for t in txs if t.get("asset_id") and t.get("flow") == "INCOMING"), None)
+                        timestamp = (in_asset or out_asset or {}).get("credited_at") or op.get("created_at") or now
+
+                        if out_asset:
+                            aid = out_asset.get("asset_id")
+                            sym, name, cat = resolve_asset_info(aid, None, assets_meta, currencies_meta)
+                            qty = float(out_asset.get("asset_amount", {}).get("value", 0) or 0)
+                            trade = out_asset.get("trade") or {}
+                            rate = float(trade.get("rate", 0) or 0)
+                            val = round(qty * rate, 2) if rate > 0 else 0.0
+                            transactions_to_save.append({
+                                "external_id": f"bp_op_{op_id}_sell",
+                                "broker": "bitpanda",
+                                "timestamp": timestamp,
+                                "type": "SELL",
+                                "symbol": sym,
+                                "name": name,
+                                "asset_class": cat,
+                                "quantity": qty,
+                                "price": rate,
+                                "price_currency": "EUR",
+                                "total_amount": val,
+                                "fee": float(trade.get("fee", {}).get("value", 0) or 0),
+                                "fee_currency": "EUR",
+                                "realized_pnl_eur": 0.0,
+                                "notes": "Bitpanda Swap (Sold)"
+                            })
+                        if in_asset:
+                            aid = in_asset.get("asset_id")
+                            sym, name, cat = resolve_asset_info(aid, None, assets_meta, currencies_meta)
+                            qty = float(in_asset.get("asset_amount", {}).get("value", 0) or 0)
+                            trade = in_asset.get("trade") or {}
+                            rate = float(trade.get("rate", 0) or 0)
+                            val = round(qty * rate, 2) if rate > 0 else 0.0
+                            transactions_to_save.append({
+                                "external_id": f"bp_op_{op_id}_buy",
+                                "broker": "bitpanda",
+                                "timestamp": timestamp,
+                                "type": "BUY",
+                                "symbol": sym,
+                                "name": name,
+                                "asset_class": cat,
+                                "quantity": qty,
+                                "price": rate,
+                                "price_currency": "EUR",
+                                "total_amount": val,
+                                "fee": float(trade.get("fee", {}).get("value", 0) or 0),
+                                "fee_currency": "EUR",
+                                "realized_pnl_eur": 0.0,
+                                "notes": "Bitpanda Swap (Bought)"
+                            })
+                        continue
+
+                    # 5. Dividends (ca_dividend, dividend)
+                    elif "dividend" in op_type:
+                        inc_tx = next((t for t in txs if t.get("flow") == "INCOMING"), None)
+                        levy_tx = next((t for t in txs if t.get("transaction_type") == "levy" or t.get("flow") == "OUTGOING"), None)
+                        gross = float(inc_tx.get("asset_amount", {}).get("value", 0) or 0) if inc_tx else 0.0
+                        tax = float(levy_tx.get("asset_amount", {}).get("value", 0) or 0) if levy_tx else 0.0
+                        net = round(gross - tax, 2)
+                        timestamp = (inc_tx.get("credited_at") if inc_tx else None) or op.get("created_at") or now
+
+                        transactions_to_save.append({
+                            "external_id": f"bp_op_{op_id}",
+                            "broker": "bitpanda",
+                            "timestamp": timestamp,
+                            "type": "DIVIDEND",
+                            "symbol": "EUR",
+                            "name": "Corporate Action Dividend" if "ca" in op_type else "Bitpanda Dividend",
+                            "asset_class": "cash",
+                            "quantity": 1.0,
+                            "price": gross,
+                            "price_currency": "EUR",
+                            "total_amount": net,
+                            "fee": tax,
+                            "fee_currency": "EUR",
+                            "realized_pnl_eur": 0.0,
+                            "notes": f"Bitpanda Dividend (Gross: €{gross:.2f}, Tax: €{tax:.2f})"
+                        })
+                        continue
+
+                    # 6. Rewards (onetime_reward, earn_reward, staking_reward)
+                    elif "reward" in op_type:
+                        inc_tx = next((t for t in txs if t.get("flow") == "INCOMING"), None)
+                        val = float(inc_tx.get("asset_amount", {}).get("value", 0) or 0) if inc_tx else 0.0
+                        cid = inc_tx.get("currency_id") if inc_tx else None
+                        aid = inc_tx.get("asset_id") if inc_tx else None
+                        sym, name, cat = resolve_asset_info(aid, cid, assets_meta, currencies_meta)
+                        timestamp = (inc_tx.get("credited_at") if inc_tx else None) or op.get("created_at") or now
+
+                        transactions_to_save.append({
+                            "external_id": f"bp_op_{op_id}",
+                            "broker": "bitpanda",
+                            "timestamp": timestamp,
+                            "type": "DIVIDEND",
+                            "symbol": sym,
+                            "name": "Bitpanda Reward",
+                            "asset_class": cat,
+                            "quantity": 1.0 if cat == "cash" else val,
+                            "price": val if cat == "cash" else 0.0,
+                            "price_currency": "EUR",
+                            "total_amount": val,
+                            "fee": 0.0,
+                            "fee_currency": "EUR",
+                            "realized_pnl_eur": 0.0,
+                            "notes": "Bitpanda Reward"
+                        })
+                        continue
+
+                    # 7. Deposits / Withdrawals
+                    elif op_type in ("deposit", "withdrawal"):
+                        tx = next((t for t in txs if t.get("asset_amount")), None)
+                        if tx:
+                            val = float(tx.get("asset_amount", {}).get("value", 0) or 0)
+                            fee = float(tx.get("fee_amount", {}).get("value", 0) or 0)
+                            sym, name, cat = resolve_asset_info(tx.get("asset_id"), tx.get("currency_id"), assets_meta, currencies_meta)
+                            act = "DEPOSIT" if op_type == "deposit" else "WITHDRAWAL"
+                            transactions_to_save.append({
+                                "external_id": f"bp_op_{op_id}",
+                                "broker": "bitpanda",
+                                "timestamp": tx.get("credited_at") or op.get("created_at") or now,
+                                "type": act,
+                                "symbol": sym,
+                                "name": f"{sym} Deposit" if act == "DEPOSIT" else f"{sym} Withdrawal",
+                                "asset_class": cat,
+                                "quantity": val,
+                                "price": 1.0 if cat == "cash" else 0.0,
+                                "price_currency": "EUR",
+                                "total_amount": val,
+                                "fee": fee,
+                                "fee_currency": "EUR",
+                                "realized_pnl_eur": 0.0,
+                                "notes": f"Bitpanda {act.title()}"
+                            })
+                        continue
             except Exception as e:
                 logger.warning(f"Error fetching Bitpanda operations: {e}")
 
@@ -332,7 +566,7 @@ async def sync_bitpanda(api_key: str, fx_rates: dict) -> dict:
             except Exception as e:
                 logger.error(f"Legacy fiat wallets error: {e}")
 
-    # Save to SQLite
+    # Save to SQLite / Turso
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("DELETE FROM holdings WHERE broker = 'bitpanda'")
@@ -352,7 +586,10 @@ async def sync_bitpanda(api_key: str, fx_rates: dict) -> dict:
                 h["current_value_eur"], h["unrealized_pnl_eur"], h["unrealized_pnl_percent"],
                 h["last_updated"]
             ))
-            
+
+        # Remove old cluttered Bitpanda API operations before inserting the consolidated ones
+        cursor.execute("DELETE FROM transactions WHERE broker = 'bitpanda' AND external_id LIKE 'bp_op_%'")
+
         for t in transactions_to_save:
             cursor.execute("""
                 INSERT INTO transactions (
